@@ -1,5 +1,22 @@
 from google import genai
 from google.genai import types
+import os
+import sentry_sdk
+from sentry_sdk.integrations.google_genai import GoogleGenAIIntegration
+
+sentry_sdk.init(
+    dsn=os.environ["SENTRY_DSN"],
+    # debug=True,
+    shutdown_timeout=10,
+    traces_sample_rate=1.0,  # we are sending all traces, hence its 1.0
+    # we're recording both our prompts and the model response
+    data_collection={"gen_ai": {"inputs": True, "outputs": True}},
+    # this is sentry's hook intot he gemini api, it watched for models.generate_content calls and creates spans for them
+    integrations=[GoogleGenAIIntegration()]
+)
+
+# fyi: a span is like a timed record of some task, containing its name, the time it took and details like the model name
+# and token counts. all these spans nest inside a parent, the entire tree is called a trace
 
 client = genai.Client()
 MODEL = "gemini-3.8-flash"
@@ -53,31 +70,32 @@ contents = [
     ])
 ]
 
-for step in range(MAX_STEPS):
-    r = client.models.generate_content(
-        model=MODEL,
-        config=config,
-        contents=contents
-    )
+with sentry_sdk.start_span(name="weather agent run"):
+    for step in range(MAX_STEPS):
+        r = client.models.generate_content(
+            model=MODEL,
+            config=config,
+            contents=contents
+        )
 
-    print(
-        f"step {step + 1}, prompt tokens: {r.usage_metadata.prompt_token_count}")
+        print(
+            f"step {step + 1}, prompt tokens: {r.usage_metadata.prompt_token_count}")
 
-    # checek if the model has any function calls. if not we end
-    if not r.function_calls:
-        print(r.text)
-        break
+        # checek if the model has any function calls. if not we end
+        if not r.function_calls:
+            print(r.text)
+            break
 
-    # appending the models request to use a tool to the history
-    contents.append(r.candidates[0].content)
+        # appending the models request to use a tool to the history
+        contents.append(r.candidates[0].content)
 
-    user_content = types.Content(role="user", parts=[])
-    for call in r.function_calls:
-        result = TO_FUNCTION_NAME[call.name](**call.args)
-        user_content.parts.append(types.Part.from_function_response(
-            name=call.name,
-            response={"result": result}
-        ))
-    contents.append(user_content)
-else:
-    print("step limit reached!")
+        user_content = types.Content(role="user", parts=[])
+        for call in r.function_calls:
+            result = TO_FUNCTION_NAME[call.name](**call.args)
+            user_content.parts.append(types.Part.from_function_response(
+                name=call.name,
+                response={"result": result}
+            ))
+        contents.append(user_content)
+    else:
+        print("step limit reached!")
