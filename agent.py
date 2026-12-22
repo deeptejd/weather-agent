@@ -19,8 +19,9 @@ sentry_sdk.init(
 # and token counts. all these spans nest inside a parent, the entire tree is called a trace
 
 client = genai.Client()
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.6-flash"
 MAX_STEPS = 8
+AGENT_NAME = "Weather Agent"
 
 declarations = [
     {
@@ -70,7 +71,14 @@ contents = [
     ])
 ]
 
-with sentry_sdk.start_span(name="weather agent run"):
+with sentry_sdk.start_span(
+    name=f"invoke_agent ${AGENT_NAME}",
+    attributes={
+        "sentry.op": "gen_ai.invoke_agent",
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.agent.name": AGENT_NAME
+    }
+):
     for step in range(MAX_STEPS):
         r = client.models.generate_content(
             model=MODEL,
