@@ -1,7 +1,9 @@
+import json
+import os
+
+import sentry_sdk
 from google import genai
 from google.genai import types
-import os
-import sentry_sdk
 from sentry_sdk.integrations.google_genai import GoogleGenAIIntegration
 
 sentry_sdk.init(
@@ -19,7 +21,7 @@ sentry_sdk.init(
 # and token counts. all these spans nest inside a parent, the entire tree is called a trace
 
 client = genai.Client()
-MODEL = "gemini-3.6-flash"
+MODEL = "gemini-3.8-flash"
 MAX_STEPS = 8
 AGENT_NAME = "Weather Agent"
 
@@ -55,6 +57,29 @@ def get_location():
 def get_weather(city):
     return {"city": city, "temp_c": 24, "rain": True}
 
+# we're defining a separate function since we wanna wrap each tool call in its own invoke_tool span, so it appears in sentry traces
+
+
+def call_tool(tool_fn, tool_name, arguments):
+    with sentry_sdk.start_span(
+        name=f"execute_tool {tool_name}",
+        attributes={
+            "sentry.op": "gen_ai.execute_tool",
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.agent.name": AGENT_NAME,
+            "gen_ai.tool.name": tool_name,
+            "gen_ai.tool.call.arguments": json.dumps(arguments)
+        }
+    ) as tool_span:
+        try:
+            result = tool_fn(**arguments)
+        except Exception as e:
+            tool_span.status = "error"
+            tool_span.set_attribute("error.type", type(exec).__name__)
+            raise
+        tool_span.set_attribute("gen_ai.tool.call.result", json.dumps(result))
+        return result
+
 
 TO_FUNCTION_NAME = {
     "get_location": get_location,
@@ -72,7 +97,7 @@ contents = [
 ]
 
 with sentry_sdk.start_span(
-    name=f"invoke_agent ${AGENT_NAME}",
+    name=f"invoke_agent {AGENT_NAME}",
     attributes={
         "sentry.op": "gen_ai.invoke_agent",
         "gen_ai.operation.name": "invoke_agent",
@@ -99,7 +124,8 @@ with sentry_sdk.start_span(
 
         user_content = types.Content(role="user", parts=[])
         for call in r.function_calls:
-            result = TO_FUNCTION_NAME[call.name](**call.args)
+            result = call_tool(
+                TO_FUNCTION_NAME[call.name], call.name, dict(call.args or {}))
             user_content.parts.append(types.Part.from_function_response(
                 name=call.name,
                 response={"result": result}
