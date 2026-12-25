@@ -21,7 +21,7 @@ sentry_sdk.init(
 # and token counts. all these spans nest inside a parent, the entire tree is called a trace
 
 client = genai.Client()
-MODEL = "gemini-3.8-flash"
+MODEL = "gemini-3.6-flash"
 MAX_STEPS = 8
 AGENT_NAME = "Weather Agent"
 
@@ -113,6 +113,9 @@ with sentry_sdk.start_span(
 
         print(
             f"step {step + 1}, prompt tokens: {r.usage_metadata.prompt_token_count}")
+        u = r.usage_metadata
+        print(step + 1, "in:", u.prompt_token_count, "out:", u.candidates_token_count,
+              "thoughts:", u.thoughts_token_count, "model:", r.model_version)
 
         # checek if the model has any function calls. if not we end
         if not r.function_calls:
