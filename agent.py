@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 import sentry_sdk
 from google import genai
@@ -105,11 +106,14 @@ with sentry_sdk.start_span(
     }
 ):
     for step in range(MAX_STEPS):
+        t0 = time.perf_counter()
         r = client.models.generate_content(
             model=MODEL,
             config=config,
             contents=contents
         )
+
+        print(f"step {step + 1} wall clock: {time.perf_counter() - t0:.1f}s")
 
         print(
             f"step {step + 1}, prompt tokens: {r.usage_metadata.prompt_token_count}")
