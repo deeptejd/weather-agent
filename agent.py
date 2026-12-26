@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import random
 
 import sentry_sdk
 from google import genai
@@ -94,7 +95,7 @@ def call_tool(tool_fn, tool_name, arguments):
             result = tool_fn(**arguments)
         except Exception as e:
             tool_span.status = "error"
-            tool_span.set_attribute("error.type", type(exec).__name__)
+            tool_span.set_attribute("error.type", type(e).__name__)
             raise
         tool_span.set_attribute("gen_ai.tool.call.result", json.dumps(result))
         return result
@@ -156,6 +157,11 @@ contents = [
     ])
 ]
 
+totals = {"calls": 0, "in": 0, "out": 0}
+models_used = set()
+answer = ""
+run_start = time.perf_counter()
+
 with sentry_sdk.start_span(
     name=f"invoke_agent {AGENT_NAME}",
     attributes={
@@ -174,12 +180,20 @@ with sentry_sdk.start_span(
         print(
             f"step {step + 1}, prompt tokens: {r.usage_metadata.prompt_token_count}")
         u = r.usage_metadata
+
+        totals["calls"] += 1
+        totals["in"] += u.prompt_token_count or 0
+        totals["out"] += (u.candidates_token_count or 0) + \
+            (u.thoughts_token_count or 0)
+        models_used.add(r.model_version)
+
         print(step + 1, "in:", u.prompt_token_count, "out:", u.candidates_token_count,
               "thoughts:", u.thoughts_token_count, "model:", r.model_version)
 
         # checek if the model has any function calls. if not we end
         if not r.function_calls:
-            print(r.text)
+            answer = r.text or ""
+            print(answer)
             break
 
         # appending the models request to use a tool to the history
@@ -196,3 +210,11 @@ with sentry_sdk.start_span(
         contents.append(user_content)
     else:
         print("step limit reached!")
+
+wall = time.perf_counter() - run_start
+mentions = "panjim" in answer.lower()
+models = "|".join(sorted(str(m) for m in models_used))
+row = f"{VARIANT},{totals['calls']},{totals['in']},{totals['out']},{wall:.1f},{mentions},{models}"
+print("SUMMARY (variant,calls,in,out incl. thinking,wall_s,answer_mentions_panjim,models):", row)
+with open("results.csv", "a") as f:
+    f.write(row + "\n")
