@@ -105,9 +105,19 @@ TO_FUNCTION_NAME = {
 
 def build_config(variant):
     decls = declarations if variant == "baseline" else merged_declarations
-    return types.GenerateContentConfig(
-        tools=[types.Tool(function_declarations=decls)]
-    )
+    kwargs = {"tools": [types.Tool(function_declarations=decls)]}
+    if variant == "capped":
+        fields = types.ThinkingConfig.model_fields
+        if "thinking_budget" in fields:
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+            print("thinking cap: thinking_budget=0")
+        elif "thinking_level" in fields:
+            kwargs["thinking_config"] = types.ThinkingConfig(
+                thinking_level="LOW")
+            print("thinking cap: thinking_level=LOW")
+        else:
+            print("WARNING: no known thinking setting, running uncapped")
+    return types.GenerateContentConfig(**kwargs)
 
 
 config = build_config(VARIANT)
