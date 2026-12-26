@@ -6,6 +6,7 @@ import sentry_sdk
 from google import genai
 from google.genai import types
 from sentry_sdk.integrations.google_genai import GoogleGenAIIntegration
+from google.genai import errors, types
 
 VARIANT = os.environ.get("VARIANT", "baseline")
 
@@ -25,7 +26,9 @@ sentry_sdk.set_tag("variant", VARIANT)
 # and token counts. all these spans nest inside a parent, the entire tree is called a trace
 
 client = genai.Client()
-MODEL = "gemini-3.6-flash"
+MODELS = ["gemini-3.6-flash", "gemini-3.8-flash"]
+MAX_RETRIES = 3
+dead_models = set()
 MAX_STEPS = 8
 AGENT_NAME = "Weather Agent"
 
@@ -97,6 +100,31 @@ def call_tool(tool_fn, tool_name, arguments):
         return result
 
 
+def generate_with_retries(contents):
+    last_exc = None
+    for model in MODELS:
+        if model in dead_models:
+            continue
+        for attempt in range(MAX_RETRIES):
+            try:
+                return client.models.generate_content(
+                    model=model, config=config, contents=contents)
+            except errors.ServerError as exc:
+                last_exc = exc
+                delay = 2 ** attempt + random.random()
+                print(f"{model}: {exc.code}, retry {attempt + 1} in {delay:.1f}s")
+                if attempt < MAX_RETRIES - 1:
+                    time.sleep(delay)
+            except errors.ClientError as exc:
+                if exc.code == 429:
+                    last_exc = exc
+                    dead_models.add(model)
+                    print(f"{model}: quota exhausted, skipping it for this run")
+                    break
+                raise
+    raise last_exc or RuntimeError("no models available")
+
+
 TO_FUNCTION_NAME = {
     "get_location": get_location,
     "get_weather": get_weather
@@ -139,11 +167,7 @@ with sentry_sdk.start_span(
 ):
     for step in range(MAX_STEPS):
         t0 = time.perf_counter()
-        r = client.models.generate_content(
-            model=MODEL,
-            config=config,
-            contents=contents
-        )
+        r = generate_with_retries(contents)
 
         print(f"step {step + 1} wall clock: {time.perf_counter() - t0:.1f}s")
 
