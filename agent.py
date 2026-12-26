@@ -7,6 +7,8 @@ from google import genai
 from google.genai import types
 from sentry_sdk.integrations.google_genai import GoogleGenAIIntegration
 
+VARIANT = os.environ.get("VARIANT", "baseline")
+
 sentry_sdk.init(
     dsn=os.environ["SENTRY_DSN"],
     # debug=True,
@@ -17,6 +19,7 @@ sentry_sdk.init(
     # this is sentry's hook intot he gemini api, it watched for models.generate_content calls and creates spans for them
     integrations=[GoogleGenAIIntegration()]
 )
+sentry_sdk.set_tag("variant", VARIANT)
 
 # fyi: a span is like a timed record of some task, containing its name, the time it took and details like the model name
 # and token counts. all these spans nest inside a parent, the entire tree is called a trace
@@ -102,7 +105,8 @@ with sentry_sdk.start_span(
     attributes={
         "sentry.op": "gen_ai.invoke_agent",
         "gen_ai.operation.name": "invoke_agent",
-        "gen_ai.agent.name": AGENT_NAME
+        "gen_ai.agent.name": AGENT_NAME,
+        "agent.variant": VARIANT
     }
 ):
     for step in range(MAX_STEPS):
