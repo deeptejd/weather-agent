@@ -50,6 +50,18 @@ declarations = [
         }
     }
 ]
+merged_declarations = [
+    {
+        "name": "get_weather",
+        "description": "returns the weather. pass a city name, or omit it to get the weather where the user currently is",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "city": {"type": "string", "description": "optional city name, e.g. 'Mumbai'"}
+            }
+        }
+    }
+]
 
 # we're defining some tools, these would usually be APIs or something else
 
@@ -58,8 +70,8 @@ def get_location():
     return {"city": "panjim"}
 
 
-def get_weather(city):
-    return {"city": city, "temp_c": 24, "rain": True}
+def get_weather(city=None):
+    return {"city": city or "panjim", "temp_c": 24, "rain": True}
 
 # we're defining a separate function since we wanna wrap each tool call in its own invoke_tool span, so it appears in sentry traces
 
@@ -90,9 +102,15 @@ TO_FUNCTION_NAME = {
     "get_weather": get_weather
 }
 
-config = types.GenerateContentConfig(
-    tools=[types.Tool(function_declarations=declarations)]
-)
+
+def build_config(variant):
+    decls = declarations if variant == "baseline" else merged_declarations
+    return types.GenerateContentConfig(
+        tools=[types.Tool(function_declarations=decls)]
+    )
+
+
+config = build_config(VARIANT)
 
 contents = [
     types.Content(role="user", parts=[
