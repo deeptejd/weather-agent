@@ -1,0 +1,8 @@
+baseline,3,696,275,136.7,True,gemini-3.6-flash
+merged,2,309,218,24.0,True,gemini-3.6-flash
+merged,2,279,170,33.6,True,gemini-3.6-flash
+capped,2,190,36,88.3,True,gemini-3.6-flash
+capped,2,190,36,89.0,True,gemini-3.6-flash
+capped,2,190,36,89.3,False,gemini-3.6-flash
+capped,2,190,37,483.2,True,gemini-3.6-flash
+capped,2,190,36,82.7,True,gemini-3.6-flash

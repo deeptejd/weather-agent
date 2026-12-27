@@ -212,7 +212,7 @@ with sentry_sdk.start_span(
         print("step limit reached!")
 
 wall = time.perf_counter() - run_start
-mentions = "panjim" in answer.lower()
+mentions = any(name in answer.lower() for name in ("panjim", "panaji"))
 models = "|".join(sorted(str(m) for m in models_used))
 row = f"{VARIANT},{totals['calls']},{totals['in']},{totals['out']},{wall:.1f},{mentions},{models}"
 print("SUMMARY (variant,calls,in,out incl. thinking,wall_s,answer_mentions_panjim,models):", row)
